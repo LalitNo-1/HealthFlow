@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "careflow-common"
+version = "0.1.0"
+description = "Shared contracts for CareFlow AI / HealthFlow: event envelope, domain enums, synthetic-data guards, logging."
+requires-python = ">=3.11"
+dependencies = ["pydantic>=2.6,<3"]
+
+[tool.setuptools.packages.find]
+include = ["careflow_common*"]

@@ -1,0 +1,101 @@
+# TEMPLATE: deploy one environment to Azure. Runs ONLY when started by hand
+# (workflow_dispatch) and only after the GitHub Environment's required reviewers approve.
+# Auth: OpenID Connect federation to an Entra app registration with no stored secrets.
+# Repository variables expected per GitHub Environment: AZURE_CLIENT_ID, AZURE_TENANT_ID,
+# AZURE_SUBSCRIPTION_ID, AZURE_RESOURCE_GROUP. See docs/azure/deployment.md.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment
+        type: choice
+        options: [dev, prod]
+        required: true
+
+permissions:
+  contents: read
+  id-token: write # OIDC token for azure/login
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }} # protection rules: required reviewers
+    env:
+      RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+      TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: What-if (review the planned changes in the log)
+        run: |
+          az deployment group what-if -g "$RG" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.${{ inputs.environment }}.bicepparam \
+            --parameters imageTag="$TAG"
+
+      - name: "Stage 1: platform (registry, data, network, identities), no apps"
+        id: infra
+        run: |
+          az deployment group create -g "$RG" --name "careflow-$TAG-1" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.${{ inputs.environment }}.bicepparam \
+            --parameters imageTag="$TAG" deployJob=false deployApps=false \
+            --query properties.outputs -o json > outputs.json
+          echo "acr=$(jq -r .registryLoginServer.value outputs.json)" >> "$GITHUB_OUTPUT"
+          echo "job=$(jq -r .migrateJobName.value outputs.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push images
+        run: |
+          az acr login --name "${{ steps.infra.outputs.acr }}"
+          docker build -f backend/Dockerfile -t "${{ steps.infra.outputs.acr }}/careflow-backend:$TAG" .
+          docker build -t "${{ steps.infra.outputs.acr }}/careflow-frontend:$TAG" frontend
+          docker push "${{ steps.infra.outputs.acr }}/careflow-backend:$TAG"
+          docker push "${{ steps.infra.outputs.acr }}/careflow-frontend:$TAG"
+
+      - name: "Stage 2: migrate job with the new image"
+        run: |
+          az deployment group create -g "$RG" --name "careflow-$TAG-2" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.${{ inputs.environment }}.bicepparam \
+            --parameters imageTag="$TAG" deployJob=true deployApps=false -o none
+
+      - name: Run schema migration job and wait
+        run: |
+          EXEC=$(az containerapp job start -g "$RG" -n "${{ steps.infra.outputs.job }}" --query name -o tsv)
+          for i in $(seq 1 60); do
+            STATUS=$(az containerapp job execution show -g "$RG" -n "${{ steps.infra.outputs.job }}" \
+              --job-execution-name "$EXEC" --query properties.status -o tsv)
+            echo "migration: $STATUS"
+            [ "$STATUS" = "Succeeded" ] && break
+            [ "$STATUS" = "Failed" ] && exit 1
+            sleep 10
+          done
+          [ "$STATUS" = "Succeeded" ]
+
+      - name: "Stage 3: apps (backend, worker, frontend)"
+        run: |
+          az deployment group create -g "$RG" --name "careflow-$TAG-3" \
+            --template-file infra/main.bicep \
+            --parameters infra/main.${{ inputs.environment }}.bicepparam \
+            --parameters imageTag="$TAG" deployJob=true deployApps=true \
+            --query properties.outputs -o json > outputs.json
+
+      - name: Smoke test
+        run: |
+          URL=$(jq -r .frontendUrl.value outputs.json)
+          curl -fsS "$URL/" > /dev/null
+          curl -fsS "$URL/api/health" | tee /dev/stderr | grep -q '"status":"ok"'
+          # Event ingest must NOT be reachable through the public endpoint.
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$URL/api/events")" = "403"

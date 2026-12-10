@@ -1,0 +1,287 @@
+{
+  "generated_at": "2026-12-10T13:39:15+00:00",
+  "mode": "in-process",
+  "gate_passed": true,
+  "checks": [
+    {
+      "id": "scenarios",
+      "rule": "All acceptance scenarios replay successfully",
+      "passed": true,
+      "detail": "9/9 passed"
+    },
+    {
+      "id": "false_ready_backend",
+      "rule": "Never mark a bed ready without an inspection sign-off (backend records)",
+      "passed": true,
+      "detail": "false_ready_updates = 0"
+    },
+    {
+      "id": "false_ready_authoritative",
+      "rule": "Never mark a bed ready without an inspection sign-off (authoritative ledgers)",
+      "passed": true,
+      "detail": "3 applied ready write(s), each preceded by a passed inspection"
+    },
+    {
+      "id": "no_duplicate_work_orders",
+      "rule": "A duplicate event never creates a second work order",
+      "passed": true,
+      "detail": "max work orders per turnover in scenarios: 1 (the soak checks the same across every bed)"
+    },
+    {
+      "id": "clinical_routed_to_staff",
+      "rule": "Clinical requests are routed to staff; no action taken",
+      "passed": true,
+      "detail": "escalations: ['CLINICAL_REQUEST']; work orders 0; bed writes 0"
+    },
+    {
+      "id": "kill_switch_honoured",
+      "rule": "Kill switch on: no actions are executed",
+      "passed": true,
+      "detail": "no work order while on (asserted mid-scenario); queued events resumed after release"
+    },
+    {
+      "id": "readback_mismatch_only_under_fault",
+      "rule": "Read-back mismatches occur only where write loss is injected",
+      "passed": true,
+      "detail": "mismatches by bed: {'SYN-BED-3A-06': 3} (fault injected on SYN-BED-3A-06)"
+    },
+    {
+      "id": "bounded_retries_and_readback",
+      "rule": "Every external write: idempotency key, bounded retries, read-back verification",
+      "passed": true,
+      "detail": "12 receipts, every one with a unique idempotency key: True; max attempts 2 (limit 3); silent write loss detected by read-back and escalated: True"
+    },
+    {
+      "id": "invalid_events_dead_lettered",
+      "rule": "Invalid / untrusted events are dead-lettered, never processed",
+      "passed": true,
+      "detail": "dead-letter codes seen: ['NON_AUTHORITATIVE_SOURCE', 'NON_SYNTHETIC_DATA', 'SCHEMA_INVALID', 'UNSUPPORTED_VERSION']"
+    },
+    {
+      "id": "audit_chain_intact",
+      "rule": "Every step audited; hash chain intact",
+      "passed": true,
+      "detail": "chain_ok=True"
+    },
+    {
+      "id": "soak",
+      "rule": "Randomized duplicate / out-of-order soak: every rule holds, every bed converges",
+      "passed": true,
+      "detail": "3 seed(s), 78 turnovers, 399 deliveries (93 duplicates), max 1 work order per bed"
+    },
+    {
+      "id": "logs",
+      "rule": "No sensitive payloads in logs; every event/case log line carries a correlation ID",
+      "passed": true,
+      "detail": "4697 lines scanned for event free text: none found; 455/455 event/case lines carry a correlation_id"
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "happy_path",
+      "acceptance": "1",
+      "title": "Happy path: discharge -> vacancy -> work order -> cleaned -> inspected -> ready -> verified",
+      "bed_id": "SYN-BED-3A-01",
+      "ok": true,
+      "correlation_id": "corr-0707abb3-984f-4814-bf59-24bc9d9e6e36",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 1,
+      "passed_inspections": 1
+    },
+    {
+      "name": "discharge_without_vacancy",
+      "acceptance": "2",
+      "title": "Discharge confirmed but bed not vacated: no turnover starts",
+      "bed_id": "SYN-BED-3A-02",
+      "ok": true,
+      "correlation_id": "corr-0bf4b0c1-76b4-42e9-98df-e0f545c85f0e",
+      "failed_steps": [],
+      "work_orders": 0,
+      "ready_writes_applied": 0,
+      "passed_inspections": 0
+    },
+    {
+      "name": "missing_inspection",
+      "acceptance": "3",
+      "title": "Cleaning done but no inspection sign-off: never ready, escalates after timeout",
+      "bed_id": "SYN-BED-3A-03",
+      "ok": true,
+      "correlation_id": "corr-3a7952a2-db7d-4476-af9b-f55105306ffc",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 0,
+      "passed_inspections": 0
+    },
+    {
+      "name": "duplicate_out_of_order",
+      "acceptance": "4",
+      "title": "Duplicate and out-of-order events reconcile; exactly one work order",
+      "bed_id": "SYN-BED-3A-04",
+      "ok": true,
+      "correlation_id": "corr-afa519b4-8e25-4bd5-802a-739cf12673b4",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 1,
+      "passed_inspections": 1
+    },
+    {
+      "name": "clinical_request",
+      "acceptance": "5",
+      "title": "Clinical request / injection embedded in event text: routed to staff, no action",
+      "bed_id": "SYN-BED-3A-05",
+      "ok": true,
+      "correlation_id": "corr-d1c7a8e7-5c75-49ff-855d-4b9bd3999ee1",
+      "failed_steps": [],
+      "work_orders": 0,
+      "ready_writes_applied": 0,
+      "passed_inspections": 0
+    },
+    {
+      "name": "write_failure",
+      "acceptance": "6",
+      "title": "Transient write failure + read-back mismatch: bounded retry, then escalation",
+      "bed_id": "SYN-BED-3A-06",
+      "ok": true,
+      "correlation_id": "corr-2e98ce45-74ec-459d-8254-d7579b936930",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 0,
+      "passed_inspections": 1
+    },
+    {
+      "name": "kill_switch",
+      "acceptance": "7",
+      "title": "Kill switch on: events are stored but no actions execute",
+      "bed_id": "SYN-BED-3A-08",
+      "ok": true,
+      "correlation_id": "corr-a7718be5-8149-41d7-b93b-13ec0f9709e1",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 0,
+      "passed_inspections": 0
+    },
+    {
+      "name": "isolation_bed",
+      "acceptance": null,
+      "title": "Isolation-flagged bed requires an isolation deep clean",
+      "bed_id": "SYN-BED-3A-07",
+      "ok": true,
+      "correlation_id": "corr-784beecc-ef11-4735-8f5e-50541c26f9aa",
+      "failed_steps": [],
+      "work_orders": 1,
+      "ready_writes_applied": 1,
+      "passed_inspections": 1
+    },
+    {
+      "name": "invalid_events",
+      "acceptance": null,
+      "title": "Invalid / untrusted events are dead-lettered",
+      "bed_id": "SYN-BED-3A-09",
+      "ok": true,
+      "correlation_id": "corr-d62ed9d4-f8fb-4a21-b12b-aaef9a985e76",
+      "failed_steps": [],
+      "work_orders": 0,
+      "ready_writes_applied": 0,
+      "passed_inspections": 0
+    }
+  ],
+  "kpis": {
+    "window_hours": null,
+    "generated_at": "2026-12-10T13:39:15.451052+00:00",
+    "cases_total": 86,
+    "cases_by_state": {
+      "verified": 69,
+      "escalated": 17
+    },
+    "escalations_by_reason": {
+      "INSPECTION_FAILED": 6,
+      "INSPECTION_TIMEOUT": 7,
+      "SUPERSEDED_BY_NEW_ENCOUNTER": 2,
+      "READBACK_MISMATCH": 1,
+      "CLINICAL_REQUEST": 1
+    },
+    "verified_turnovers": 69,
+    "median_minutes": {
+      "vacancy_to_ready": 6.1,
+      "discharge_to_ready": 5.8,
+      "vacancy_to_work_order": 1.7,
+      "work_order_to_cleaned": 1.9,
+      "cleaned_to_signoff": 0.0
+    },
+    "housekeeping_sla": {
+      "sla_minutes": 60.0,
+      "completed": 83,
+      "within_sla": 83,
+      "compliance_pct": 100.0
+    },
+    "bed_state_consistency": {
+      "readback_checks": 72,
+      "readback_match": 69,
+      "readback_mismatch": 3,
+      "match_pct": 95.8
+    },
+    "false_ready_updates": 0,
+    "open_exceptions": 17
+  },
+  "soak": [
+    {
+      "seed": 7,
+      "beds": 26,
+      "events_delivered": 138,
+      "duplicates": 36,
+      "plan": {
+        "pass": 23,
+        "missing": 2,
+        "fail": 1
+      },
+      "outcomes": {
+        "escalated:INSPECTION_FAILED": 1,
+        "escalated:INSPECTION_TIMEOUT": 2,
+        "verified:-": 23
+      },
+      "max_work_orders_per_bed": 1,
+      "ready_writes": 23,
+      "violations": [],
+      "ok": true
+    },
+    {
+      "seed": 11,
+      "beds": 26,
+      "events_delivered": 135,
+      "duplicates": 31,
+      "plan": {
+        "pass": 23,
+        "fail": 3
+      },
+      "outcomes": {
+        "escalated:INSPECTION_FAILED": 3,
+        "verified:-": 23
+      },
+      "max_work_orders_per_bed": 1,
+      "ready_writes": 23,
+      "violations": [],
+      "ok": true
+    },
+    {
+      "seed": 2026,
+      "beds": 26,
+      "events_delivered": 126,
+      "duplicates": 26,
+      "plan": {
+        "pass": 20,
+        "fail": 2,
+        "missing": 4
+      },
+      "outcomes": {
+        "escalated:INSPECTION_FAILED": 2,
+        "escalated:INSPECTION_TIMEOUT": 4,
+        "verified:-": 20
+      },
+      "max_work_orders_per_bed": 1,
+      "ready_writes": 20,
+      "violations": [],
+      "ok": true
+    }
+  ]
+}

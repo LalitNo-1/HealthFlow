@@ -1,0 +1,88 @@
+# CareFlow AI / HealthFlow - local development stack. SYNTHETIC DATA ONLY.
+# Ports are bound to 127.0.0.1: the Phase 1 backend has no auth and must not be exposed.
+
+name: careflow
+
+x-db-env: &db-env
+  CAREFLOW_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-careflow}:${POSTGRES_PASSWORD:-careflow_local_only}@postgres:5432/${POSTGRES_DB:-careflow}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-careflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-careflow_local_only}
+      POSTGRES_DB: ${POSTGRES_DB:-careflow}
+    ports: ["127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["alembic", "upgrade", "head"]
+    environment: *db-env
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  mock-systems:
+    build: { context: ., dockerfile: mock_systems/Dockerfile }
+    environment:
+      MOCK_BACKEND_INGEST_URL: http://backend:8000/events
+      MOCK_LOG_LEVEL: ${CAREFLOW_LOG_LEVEL:-INFO}
+      # Used by the Control Center's "replay scenario" (demo mode): the runner drives the
+      # sandbox and signs in to the backend as a synthetic ops persona.
+      CAREFLOW_BACKEND_URL: http://backend:8000
+      MOCK_SELF_URL: http://localhost:8100
+    ports: ["127.0.0.1:${MOCK_HOST_PORT:-8100}:8100"]
+
+  backend:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    environment:
+      <<: *db-env
+      CAREFLOW_MOCK_BASE_URL: http://mock-systems:8100
+      CAREFLOW_POLICY_VERSION: ${CAREFLOW_POLICY_VERSION:-2026.12-p1}
+      CAREFLOW_LOG_LEVEL: ${CAREFLOW_LOG_LEVEL:-INFO}
+      CAREFLOW_KILL_SWITCH_DEFAULT: ${CAREFLOW_KILL_SWITCH_DEFAULT:-false}
+      CAREFLOW_WORK_ORDER_SLA_SECONDS: ${CAREFLOW_WORK_ORDER_SLA_SECONDS:-600}
+      # Control Center sign-in: dev personas, local only (Entra ID in Phase 4).
+      CAREFLOW_AUTH_MODE: dev
+      CAREFLOW_DEV_AUTH_SECRET: ${CAREFLOW_DEV_AUTH_SECRET:-local-dev-only-change-me}
+      CAREFLOW_DEMO_MODE: ${CAREFLOW_DEMO_MODE:-true}
+    ports: ["127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mock-systems: { condition: service_started }
+
+  # Event-driven agent loop: consumes the inbox, runs LangGraph per case, sweeps timeouts.
+  worker:
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *db-env
+      CAREFLOW_MOCK_BASE_URL: http://mock-systems:8100
+      CAREFLOW_POLICY_VERSION: ${CAREFLOW_POLICY_VERSION:-2026.12-p1}
+      CAREFLOW_LOG_LEVEL: ${CAREFLOW_LOG_LEVEL:-INFO}
+      CAREFLOW_LLM_PROVIDER: ${CAREFLOW_LLM_PROVIDER:-fake}
+      CAREFLOW_WORKER_POLL_SECONDS: ${CAREFLOW_WORKER_POLL_SECONDS:-0.5}
+      # DEMO values so timeout scenarios finish in seconds. Production-like defaults: 1800 / 3600.
+      CAREFLOW_INSPECTION_TIMEOUT_SECONDS: ${CAREFLOW_INSPECTION_TIMEOUT_SECONDS:-15}
+      CAREFLOW_WORK_ORDER_SLA_SECONDS: ${CAREFLOW_WORK_ORDER_SLA_SECONDS:-600}
+    healthcheck: { disable: true }
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      mock-systems: { condition: service_started }
+
+  # Control Center UI: static build served by nginx, which also proxies /api -> backend.
+  frontend:
+    build: { context: ./frontend }
+    ports: ["127.0.0.1:${FRONTEND_HOST_PORT:-8080}:8080"]
+    depends_on:
+      backend: { condition: service_started }
+
+volumes:
+  pgdata:

@@ -1,0 +1,50 @@
+[
+  {
+    "value": "HealthFlow.BedManager",
+    "displayName": "HealthFlow Bed Manager",
+    "description": "Read all; act on bed_manager exceptions; kill switch and queue pause.",
+    "allowedMemberTypes": ["User"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d01"
+  },
+  {
+    "value": "HealthFlow.HousekeepingSupervisor",
+    "displayName": "HealthFlow Housekeeping Supervisor",
+    "description": "Read all; act on housekeeping_supervisor exceptions.",
+    "allowedMemberTypes": ["User"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d02"
+  },
+  {
+    "value": "HealthFlow.ClinicalStaff",
+    "displayName": "HealthFlow Clinical Staff",
+    "description": "Read all; act on clinical_staff exceptions (clinical requests the automation refused).",
+    "allowedMemberTypes": ["User"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d03"
+  },
+  {
+    "value": "HealthFlow.OpsAdmin",
+    "displayName": "HealthFlow Ops Admin",
+    "description": "Read all; kill switch and queue pause. Cannot resolve exceptions.",
+    "allowedMemberTypes": ["User"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d04"
+  },
+  {
+    "value": "HealthFlow.Viewer",
+    "displayName": "HealthFlow Viewer",
+    "description": "Read-only access to the Control Center.",
+    "allowedMemberTypes": ["User"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d05"
+  },
+  {
+    "value": "HealthFlow.Events.Write",
+    "displayName": "HealthFlow Event Publisher",
+    "description": "App-only: hospital integration services may POST events. No UI access.",
+    "allowedMemberTypes": ["Application"],
+    "isEnabled": true,
+    "id": "6b0d8f5e-5a4e-4a0e-9a6c-1d2f3b4c5d06"
+  }
+]
