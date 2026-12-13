@@ -290,3 +290,4 @@ Sandbox actions (`discharge`, `vacate`, `complete`, `inspections`) emit events f
 source to the backend (`?emit=false` returns the event without sending it). Fault injection covers
 transient 503s, connector outages, latency, and **silently dropped bed writes** (the write claims success,
 but read-back shows otherwise).
+# HealthFlow
